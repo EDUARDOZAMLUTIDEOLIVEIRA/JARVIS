@@ -1,0 +1,6 @@
+# Dependências mínimas do PC Agent (Executor leve) — Etapas 1 e 2
+# Ultraleve: sem IA, sem GPU, sem portas abertas.
+websockets>=13.0,<16.0
+python-dotenv>=1.0.1,<2.0.0
+psutil>=6.0.0,<8.0.0
+pywin32>=306; sys_platform == "win32"

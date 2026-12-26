@@ -1,0 +1,29 @@
+# Dependências gratuitas do Host (Notebook — Intel i5 10ª gen, 8 GB RAM, Windows 11)
+# Etapa 1 — Comunicação e servidor
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+websockets>=13.0,<16.0
+pydantic>=2.7.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+httpx>=0.27.0,<1.0.0
+psutil>=6.0.0,<8.0.0
+
+# Etapa 4 — Áudio e voz offline
+vosk>=0.3.45,<1.0.0
+faster-whisper>=1.0.0,<2.0.0
+sounddevice>=0.5.0,<1.0.0
+numpy>=1.26.0,<3.0.0
+piper-tts>=1.2.0,<2.0.0
+
+# Etapa 5 — Cérebro (IA local em CPU — instalar wheel CPU quando necessário)
+# pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu --only-binary=:all:
+llama-cpp-python>=0.3.0,<1.0.0
+
+# Etapa 6 — Pesquisa Web gratuita e Spotify Web API oficial
+ddgs>=9.0.0,<10.0.0
+beautifulsoup4>=4.12.0,<5.0.0
+spotipy>=2.24.0,<3.0.0
+
+# Testes e desenvolvimento
+pytest>=8.2.0,<9.0.0
+pytest-asyncio>=0.24.0,<1.0.0

@@ -1,0 +1,36 @@
+# Ambientes virtuais e cache Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Segredos e configurações locais
+.env
+config.host.toml
+config.agent.toml
+*.pem
+*.key
+*.crt
+
+# Dados locais, logs e modelos pesados
+host/data/
+host/models/*
+!host/models/.gitkeep
+pc_agent/logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# Build de executáveis
+build/
+dist/
+*.spec
+
+# Sistema / IDE
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

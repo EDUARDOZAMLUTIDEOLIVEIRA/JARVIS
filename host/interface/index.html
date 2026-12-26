@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S.</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="status-idle">
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Cantos HUD sutis -->
+  <div class="ambient-grid" aria-hidden="true"></div>
+
+  <!-- Indicador discreto de status no canto superior esquerdo -->
+  <button id="pc-chip" class="ghost-chip top-left" type="button" title="Abrir painel de diagnóstico (H)">
+    <span class="dot" id="pc-dot"></span>
+    <span id="pc-chip-text">PC OFFLINE</span>
+  </button>
+
+  <!-- Medidor real do microfone (central superior, super discreto) -->
+  <div id="mic-chip" class="ghost-chip top-center" title="Nível real do microfone (clique para alternar voz)">
+    <span class="dot" id="mic-dot"></span>
+    <span id="mic-chip-text">MIC OFF</span>
+    <span class="mic-bar-track"><span id="mic-bar-fill" class="mic-bar-fill"></span></span>
+  </div>
+
+  <!-- Botão discreto para abrir/fechar o painel -->
+  <button id="hud-toggle" class="ghost-chip top-right" type="button" title="Mostrar ou ocultar painel (H)">
+    <span class="hud-toggle-label">PAINEL</span>
+  </button>
+
+  <!-- Núcleo central futurista -->
+  <main class="stage">
+    <div id="core-button" class="core-container" role="button" tabindex="0" aria-label="Núcleo J.A.R.V.I.S. — clique para testar ou abrir painel">
+      <div class="core-glow"></div>
+
+      <svg class="core-rings" viewBox="0 0 420 420" aria-hidden="true">
+        <defs>
+          <radialGradient id="coreInnerGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="var(--accent-soft)" stop-opacity="0.22" />
+            <stop offset="62%" stop-color="var(--accent)" stop-opacity="0.06" />
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+
+        <!-- Halo interno -->
+        <circle cx="210" cy="210" r="142" fill="url(#coreInnerGlow)" />
+
+        <!-- Anel externo fino com marcações -->
+        <circle class="ring ring-outer-hair" cx="210" cy="210" r="196" />
+        <g class="ring-spin-very-slow">
+          <circle class="ring ring-ticks" cx="210" cy="210" r="184" />
+        </g>
+
+        <!-- Arcos principais em contra-rotação -->
+        <g class="ring-spin-slow">
+          <circle class="ring ring-arc-primary" cx="210" cy="210" r="168" />
+        </g>
+        <g class="ring-spin-reverse">
+          <circle class="ring ring-arc-secondary" cx="210" cy="210" r="150" />
+        </g>
+
+        <!-- Anel de varredura -->
+        <g class="ring-spin-medium">
+          <circle class="ring ring-sweep" cx="210" cy="210" r="134" />
+        </g>
+
+        <!-- Anel interno contínuo -->
+        <circle class="ring ring-inner" cx="210" cy="210" r="118" />
+        <g class="ring-spin-reverse-fast">
+          <circle class="ring ring-micro" cx="210" cy="210" r="106" />
+        </g>
+      </svg>
+
+      <!-- Visualizador circular sutil (ativo fora do idle) -->
+      <div class="core-pulse-ring" aria-hidden="true"></div>
+
+      <!-- Texto central -->
+      <div class="core-center">
+        <h1 class="core-title">J.A.R.V.I.S.</h1>
+        <div id="core-state-badge" class="core-state-badge">AGUARDANDO</div>
+        <div id="audio-viz" class="audio-viz" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Faixa de atividade ao vivo (aparece SOMENTE quando não está idle) -->
+    <section id="activity-banner" class="activity-banner" aria-live="polite">
+      <div class="activity-line">
+        <span class="activity-spinner"></span>
+        <span id="activity-text"></span>
+      </div>
+      <div id="activity-detail" class="activity-detail"></div>
+    </section>
+
+    <!-- Legenda sutil do que o Vosk está captando agora (ajuda a diagnosticar mic/wake word) -->
+    <div id="live-hearing" class="live-hearing" aria-live="off"></div>
+  </main>
+
+  <!-- Painel lateral futurista com guias separadas (oculto em idle para manter visual limpo) -->
+  <aside id="hud-drawer" class="hud-drawer side-drawer" aria-label="Painel de monitoramento do JARVIS">
+    <div id="hud-window-bar" class="hud-window-bar">
+      <span class="hud-window-title">J.A.R.V.I.S. · PAINEL</span>
+      <div class="hud-window-controls">
+        <div class="theme-picker" role="group" aria-label="Tema de cores">
+          <button class="theme-dot active" data-theme="cyan" type="button" title="Arc Cyan"></button>
+          <button class="theme-dot" data-theme="gold" type="button" title="Stark Gold"></button>
+          <button class="theme-dot" data-theme="emerald" type="button" title="Emerald Matrix"></button>
+          <button class="theme-dot" data-theme="crimson" type="button" title="Crimson Iron"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Barra de guias separadas e espaçadas -->
+    <nav class="drawer-tabs" role="tablist" aria-label="Guias do painel">
+      <button class="hud-tab active" data-tab="commands" type="button" role="tab">COMANDOS</button>
+      <button class="hud-tab" data-tab="control" type="button" role="tab">CONTROLE</button>
+      <button class="hud-tab" data-tab="pcapps" type="button" role="tab">PC & APPS</button>
+      <button class="hud-tab" data-tab="memory" type="button" role="tab">MEMÓRIA</button>
+      <button class="hud-tab" data-tab="health" type="button" role="tab">SAÚDE</button>
+      <button class="hud-tab" data-tab="config" type="button" role="tab">CONFIG</button>
+    </nav>
+
+    <div class="drawer-body">
+      <!-- Guia 1: COMANDOS -->
+      <section class="hud-card tab-panel active" data-panel="commands">
+        <header class="card-header">
+          <span class="card-kicker">COMANDOS & HISTÓRICO</span>
+          <span id="ws-link-pill" class="pill pill-cyan">LINK ATIVO</span>
+        </header>
+        <div class="copy-row url-row">
+          <input id="brain-input" class="hud-input" type="text" placeholder="Fale ou digite um comando..." />
+          <button id="btn-brain-send" class="copy-btn" type="button">Enviar</button>
+        </div>
+        <div id="chat-history" class="chat-history"></div>
+        <div class="section-label">MÍDIA</div>
+        <div class="media-bar">
+          <button class="hud-btn media-btn" data-media="previous" type="button" title="Faixa anterior">⏮</button>
+          <button class="hud-btn media-btn" data-media="play_pause" type="button" title="Play / Pause">⏯</button>
+          <button class="hud-btn media-btn" data-media="next" type="button" title="Próxima faixa">⏭</button>
+          <button class="hud-btn media-btn" data-media="volume_down" data-steps="2" type="button" title="Diminuir volume">Vol -</button>
+          <button class="hud-btn media-btn" data-media="volume_up" data-steps="2" type="button" title="Aumentar volume">Vol +</button>
+          <button class="hud-btn media-btn" data-media="mute" type="button" title="Mudo">Mudo</button>
+        </div>
+        <div class="section-label">DISCORD</div>
+        <div class="media-bar">
+          <button class="hud-btn media-btn discord-btn" data-discord="join" data-query="Geral" type="button">Geral</button>
+          <button class="hud-btn media-btn discord-btn" data-discord="mute" type="button">Mutar</button>
+          <button class="hud-btn media-btn discord-btn" data-discord="deafen" type="button">Surdo</button>
+          <button class="hud-btn media-btn discord-btn" data-discord="disconnect" type="button">Sair Call</button>
+        </div>
+        <div class="section-label">ATALHOS</div>
+        <div class="media-bar">
+          <button class="hud-btn media-btn shortcut-btn" data-shortcut="show_desktop" type="button">Desktop</button>
+          <button class="hud-btn media-btn shortcut-btn" data-shortcut="screenshot_snip" type="button">Print</button>
+          <button class="hud-btn media-btn shortcut-btn" data-shortcut="new_tab" type="button">Nova Aba</button>
+          <button class="hud-btn media-btn shortcut-btn" data-shortcut="close_tab" type="button">Fechar Aba</button>
+          <button class="hud-btn media-btn shortcut-btn" data-shortcut="fullscreen" type="button">Tela Cheia</button>
+        </div>
+        <div class="section-label">ABRIR SITE</div>
+        <div class="copy-row url-row">
+          <input id="quick-url" class="hud-input" type="text" placeholder="Ex: netflix.com, github.com" />
+          <label class="voice-slider" title="Abrir minimizado em segundo plano">
+            <input id="url-bg-toggle" type="checkbox" checked /> 2º plano
+          </label>
+          <button id="btn-open-url" class="copy-btn" type="button">Abrir</button>
+        </div>
+        <div class="section-label">ATIVIDADE RECENTE</div>
+        <ul id="event-feed" class="event-feed">
+          <li class="event-empty">Nenhuma atividade registrada ainda.</li>
+        </ul>
+      </section>
+
+      <!-- Guia 2: CONTROLE (PC Principal) -->
+      <section class="hud-card tab-panel" data-panel="control">
+        <header class="card-header">
+          <span class="card-kicker">EXECUTOR REMOTO</span>
+          <span id="agent-status-pill" class="pill pill-offline">OFFLINE</span>
+        </header>
+        <div class="metric-row">
+          <div class="metric">
+            <span class="metric-label">AGENTE</span>
+            <span id="agent-id" class="metric-value">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">LATÊNCIA</span>
+            <span id="agent-rtt" class="metric-value">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">IP LAN</span>
+            <span id="agent-ip" class="metric-value">—</span>
+          </div>
+        </div>
+        <div class="meta-line" id="agent-meta">Aguardando conexão do JARVIS-PCAgent.exe...</div>
+        <div class="section-label">AÇÕES DO PC</div>
+        <div class="action-bar">
+          <button id="btn-selftest" class="hud-btn hud-btn-primary" type="button">Testar Comunicação</button>
+          <button id="btn-ping" class="hud-btn" type="button">Ping</button>
+          <button id="btn-sysinfo" class="hud-btn" type="button">Sistema</button>
+          <button id="btn-apps" class="hud-btn" type="button">Apps</button>
+          <button id="btn-info" class="hud-btn" type="button">Info PC</button>
+          <button id="btn-emergency" class="hud-btn hud-btn-danger" type="button" title="Interromper tarefas, fala e aprovações pendentes">Parar</button>
+        </div>
+      </section>
+
+      <!-- Guia 3: PC & APPS -->
+      <section class="hud-card tab-panel" data-panel="pcapps">
+        <header class="card-header">
+          <span class="card-kicker">APLICATIVOS & JOGOS</span>
+        </header>
+        <div class="copy-row url-row">
+          <input id="app-search-input" class="hud-input" type="text" placeholder="Buscar qualquer app ou jogo instalado no PC..." />
+          <button id="btn-apps-scan" class="copy-btn" type="button">Escanear</button>
+        </div>
+        <div class="meta-line" id="apps-summary">Clique em Escanear para listar todos os programas e jogos do PC Principal.</div>
+        <ul id="discovered-apps-list" class="event-feed tall-feed">
+          <li class="event-empty">Nenhum escaneamento realizado ainda.</li>
+        </ul>
+      </section>
+
+      <!-- Guia 4: MEMÓRIA & LEMBRETES -->
+      <section class="hud-card tab-panel" data-panel="memory">
+        <header class="card-header">
+          <span class="card-kicker">MEMÓRIA & LEMBRETES</span>
+        </header>
+        <div class="media-bar">
+          <button id="btn-memory-refresh" class="hud-btn media-btn" type="button">Atualizar</button>
+          <button id="btn-memory-prune" class="hud-btn media-btn" type="button">Limpar Antigas</button>
+        </div>
+        <div id="memory-stats-label" class="meta-line" style="margin-bottom:8px;"></div>
+        <div class="section-label">FATOS SALVOS</div>
+        <ul id="memory-list" class="event-feed">
+          <li class="event-empty">Nenhuma memória importante salva ainda.</li>
+        </ul>
+        <div class="section-label">LEMBRETES PENDENTES</div>
+        <ul id="reminders-list" class="event-feed">
+          <li class="event-empty">Nenhum lembrete pendente.</li>
+        </ul>
+      </section>
+
+      <!-- Guia 5: SAÚDE (Monitor em tempo real) -->
+      <section class="hud-card tab-panel" data-panel="health">
+        <header class="card-header">
+          <span class="card-kicker">MONITORAMENTO AO VIVO</span>
+        </header>
+        <div class="metric-row">
+          <div class="metric">
+            <span class="metric-label">RAM NOTEBOOK</span>
+            <span id="health-host-ram" class="metric-value">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">CPU NOTEBOOK</span>
+            <span id="health-host-cpu" class="metric-value">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">RAM JARVIS</span>
+            <span id="health-jarvis-ram" class="metric-value">—</span>
+          </div>
+        </div>
+        <div class="meta-line" id="health-extra">LLM: verificando... · SQLite: —</div>
+        <div class="action-bar">
+          <button id="btn-health-refresh" class="hud-btn media-btn" type="button">Atualizar</button>
+          <button id="btn-optimize-ram" class="hud-btn hud-btn-primary media-btn" type="button">Liberar RAM</button>
+        </div>
+      </section>
+
+      <!-- Guia 6: CONFIG (Pareamento + Voz) -->
+      <section class="hud-card tab-panel" data-panel="config">
+        <header class="card-header">
+          <span class="card-kicker">CONEXÃO & VOZ</span>
+          <span id="host-proto" class="pill pill-cyan">v1.0</span>
+        </header>
+        <div class="pair-field">
+          <span class="metric-label">ENDEREÇO DO HOST</span>
+          <div class="copy-row">
+            <code id="lan-url">ws://127.0.0.1:8765/ws/agent</code>
+            <button id="btn-copy-url" class="copy-btn" type="button">Copiar</button>
+          </div>
+        </div>
+        <div class="pair-field">
+          <span class="metric-label">TOKEN DE AUTENTICAÇÃO</span>
+          <div class="copy-row">
+            <code id="token-preview">••••••••••••••••••••••••</code>
+            <button id="btn-copy-token" class="copy-btn" type="button">Copiar</button>
+          </div>
+        </div>
+        <div class="meta-line" id="host-meta">Host online · API restrita ao notebook (localhost)</div>
+        <div class="section-label">VOZ E ÁUDIO</div>
+        <div class="voice-controls">
+          <div class="voice-row">
+            <button id="btn-voice-toggle" class="hud-btn hud-btn-primary" type="button">Ativar Voz</button>
+            <button id="btn-voice-test" class="hud-btn" type="button">Testar Fala</button>
+            <button id="btn-voice-stop" class="hud-btn" type="button">Calar</button>
+          </div>
+          <div class="voice-row">
+            <select id="voice-target" class="hud-select" title="Onde o JARVIS deve falar">
+              <option value="notebook">Saída: Notebook</option>
+              <option value="pc">Saída: Headset PC</option>
+            </select>
+            <select id="voice-input-device" class="hud-select" title="Microfone de entrada no Notebook">
+              <option value="">Mic: Padrão</option>
+            </select>
+          </div>
+          <div class="voice-row">
+            <select id="voice-pc-output-device" class="hud-select" title="Dispositivo de saída no PC Principal">
+              <option value="">PC: Padrão</option>
+            </select>
+            <select id="voice-name" class="hud-select" title="Voz offline Piper">
+              <option value="pt_BR-faber-medium">Voz: Faber (BR)</option>
+            </select>
+          </div>
+          <div class="voice-row">
+            <label class="voice-slider" title="Volume da fala">
+              Vol <input id="voice-volume" type="range" min="0.2" max="1.4" step="0.1" value="1.0" />
+            </label>
+            <label class="voice-slider" title="Velocidade da fala">
+              Vel <input id="voice-speed" type="range" min="0.7" max="1.4" step="0.05" value="1.0" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </aside>
+
+  <!-- Modal de Autorização Humana (aparece SOMENTE quando o JARVIS pede permissão) -->
+  <div id="approval-modal" class="approval-backdrop" aria-hidden="true">
+    <div class="approval-card" role="dialog" aria-modal="true" aria-labelledby="approval-title">
+      <div class="card-kicker">AUTORIZAÇÃO NECESSÁRIA</div>
+      <h2 id="approval-title" class="approval-title">Confirmar ação</h2>
+      <p id="approval-reason" class="approval-reason"></p>
+      <div id="approval-meta" class="approval-meta"></div>
+      <div class="approval-actions">
+        <button id="btn-approve" class="hud-btn hud-btn-primary" type="button">AUTORIZAR</button>
+        <button id="btn-deny" class="hud-btn hud-btn-danger" type="button">NEGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

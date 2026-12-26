@@ -1,0 +1,78 @@
+# Copie este arquivo para config.agent.toml no PC Principal para personalizar.
+# Valores sensíveis (JARVIS_SHARED_TOKEN) devem ficar no arquivo .env.
+
+[connection]
+# Endereço WebSocket do Notebook (Host) na rede local.
+# Ex: "ws://192.168.1.100:8765/ws/agent" (ou "wss://..." se TLS estiver ativado no Host).
+host_url = "ws://127.0.0.1:8765/ws/agent"
+agent_id = "pc-principal"
+# Caminho opcional para certificado CA / autoassinado do Host ao usar wss://.
+tls_ca_cert_path = ""
+connect_timeout_seconds = 10.0
+auth_timeout_seconds = 10.0
+max_message_bytes = 65536
+
+[reconnect]
+initial_delay_seconds = 1.0
+max_delay_seconds = 30.0
+backoff_factor = 2.0
+jitter_ratio = 0.2
+
+[logging]
+level = "INFO"
+log_dir = "pc_agent/logs"
+max_bytes = 2097152
+backup_count = 3
+
+# Allowlist estrita de programas autorizados no PC Principal.
+# Nada fora desta lista pode ser aberto ou fechado pelo JARVIS.
+# Se esta seção for omitida, o agente usa a lista padrão segura do Windows 11.
+
+[[allowlist.apps]]
+id = "notepad"
+name = "Bloco de Notas"
+executable = "notepad.exe"
+process_names = ["notepad.exe"]
+allow_close = true
+close_requires_confirmation = true
+
+[[allowlist.apps]]
+id = "calculator"
+name = "Calculadora"
+executable = "calc.exe"
+process_names = ["calculatorapp.exe", "calc.exe"]
+allow_close = true
+close_requires_confirmation = false
+
+[[allowlist.apps]]
+id = "explorer"
+name = "Explorador de Arquivos"
+executable = "explorer.exe"
+process_names = ["explorer.exe"]
+allow_close = false
+close_requires_confirmation = true
+
+[[allowlist.apps]]
+id = "edge"
+name = "Microsoft Edge"
+executable = "msedge.exe"
+process_names = ["msedge.exe"]
+allow_close = true
+close_requires_confirmation = true
+
+[[allowlist.apps]]
+id = "paint"
+name = "Paint"
+executable = "mspaint.exe"
+process_names = ["mspaint.exe"]
+allow_close = true
+close_requires_confirmation = true
+
+# Exemplos extras (descomente e ajuste o caminho no seu PC Principal):
+# [[allowlist.apps]]
+# id = "vscode"
+# name = "VS Code"
+# executable = "C:\\Users\\SEU_USUARIO\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"
+# process_names = ["code.exe"]
+# allow_close = true
+# close_requires_confirmation = true

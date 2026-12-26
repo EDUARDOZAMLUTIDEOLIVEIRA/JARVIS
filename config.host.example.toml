@@ -1,0 +1,38 @@
+# Copie este arquivo para config.host.toml para personalizar o servidor no Notebook.
+# Valores sensíveis (como JARVIS_SHARED_TOKEN) devem ficar no arquivo .env.
+
+[server]
+# Use "0.0.0.0" para aceitar conexões do PC na rede local (filtrado por allowlist de IP LAN)
+# ou o IP específico da LAN do notebook (ex: "192.168.1.100").
+bind_host = "0.0.0.0"
+port = 8765
+
+# TLS opcional (wss://). Para ativar, gere um cert com: python scripts/generate_cert.py
+tls_enabled = false
+tls_cert_path = "host/data/certs/host.crt"
+tls_key_path = "host/data/certs/host.key"
+
+[security]
+# Lista de IDs de agentes autorizados a conectar.
+allowed_agent_ids = ["pc-principal"]
+# Por segurança, somente IPs de rede local privada (RFC1918 / link-local / ULA) e loopback são aceitos.
+allow_loopback = true
+extra_allowed_cidrs = []
+# Janela máxima (em segundos) de diferença de relógio no handshake anti-replay.
+auth_max_clock_skew_seconds = 60
+# Timeout (em segundos) para o agente completar a autenticação após abrir o socket.
+auth_timeout_seconds = 10
+# Tamanho máximo de mensagem de texto em bytes (64 KB na Etapa 1).
+max_message_bytes = 65536
+# Restringe os endpoints REST (/api/*) apenas a requisições locais (loopback) do próprio notebook.
+api_localhost_only = true
+
+[heartbeat]
+interval_seconds = 15.0
+timeout_seconds = 10.0
+
+[logging]
+level = "INFO"
+log_dir = "host/data/logs"
+max_bytes = 5242880
+backup_count = 5

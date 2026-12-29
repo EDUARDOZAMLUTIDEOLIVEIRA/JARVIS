@@ -36,11 +36,14 @@ def test_wake_word_detection():
     assert detect_wake_word("ei jarvis aumenta o volume") == (True, "aumenta o volume")
     assert detect_wake_word("oi jarves, que horas sao") == (True, "que horas sao")
     assert detect_wake_word("jarvir quero ouvir uma musica") == (True, "quero ouvir uma musica")
-    assert detect_wake_word("já fiz abre o spotify") == (True, "abre o spotify")
+    assert detect_wake_word("jarviz abre o spotify") == (True, "abre o spotify")
+
+    # Falsos positivos comuns reais do host.log NÃO devem disparar wake word
+    for fp in ("o seu jardim", "ninguem sabe ninguem jamais", "chaves", "james", "ja disse isso"):
+        ok, _ = detect_wake_word(fp)
+        assert ok is False, f"Falso positivo detectado para: {fp}"
     assert detect_wake_word("jerviz aumenta o som") == (True, "aumenta o som")
     assert detect_wake_word("javis toca musica") == (True, "toca musica")
-    assert detect_wake_word("já disse abre o spotify") == (True, "abre o spotify")
-    assert detect_wake_word("james tocar música") == (True, "tocar música")
     assert detect_wake_word("bom dia tudo bem") == (False, "bom dia tudo bem")
 
 

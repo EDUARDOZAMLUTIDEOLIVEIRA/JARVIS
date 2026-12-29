@@ -395,6 +395,30 @@ class VoiceManager:
                             _submit_pending_command()
                             continue
 
+                    # Se há autorização pendente e o usuário começou a falar (RMS acima do ruído),
+                    # entra direto em captura mesmo antes do Vosk emitir texto parcial!
+                    if not awaiting_command and self._is_approval_pending() and rms >= self.config.noise_floor_rms:
+                        awaiting_command = True
+                        command_started_at = now
+                        awake_until = now + max(15.0, self.config.conversation_timeout_seconds)
+                        last_speech_at = now
+                        command_pcm.clear()
+                        for buf_chunk in list(pre_roll)[-4:]:
+                            command_pcm.extend(buf_chunk)
+                        command_pcm.extend(chunk)
+                        if is_final and text:
+                            command_buffer = [text]
+                        pre_roll.clear()
+                        self._emit_async(
+                            self.state_hub.set_status(
+                                JarvisStatus.LISTENING,
+                                activity="Aguardando autorização por voz...",
+                                detail=text or "Diga 'sim, eu autorizo' ou 'cancela'.",
+                                source="voice",
+                            )
+                        )
+                        continue
+
                     if not text:
                         if awaiting_command and now > awake_until and not command_buffer:
                             awaiting_command = False

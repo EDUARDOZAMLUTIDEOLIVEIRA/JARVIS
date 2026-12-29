@@ -25,8 +25,11 @@ SUPPORTED_WINDOW_ACTIONS = {"focus", "minimize", "maximize", "restore", "close"}
 def _window_state(hwnd: int) -> str:
     if win32gui.IsIconic(hwnd):
         return "minimized"
-    if win32gui.IsZoomed(hwnd):
-        return "maximized"
+    try:
+        if win32gui.GetWindowPlacement(hwnd)[1] == win32con.SW_SHOWMAXIMIZED:
+            return "maximized"
+    except Exception:
+        pass
     return "normal"
 
 

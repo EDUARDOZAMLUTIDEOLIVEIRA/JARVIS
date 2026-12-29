@@ -259,9 +259,9 @@ class JarvisBrain:
         # -1. Aprovação ou negação humana por voz/texto quando houver solicitação pendente
         pending_list = self.approvals.list_pending()
         if pending_list:
-            norm_reply = re.sub(r"[^\w\s]", "", text.lower()).strip()
+            norm_reply = re.sub(r"[^\w\s]", " ", text.lower())
             # Remove possível wake word dita junto ("jarvis eu autorizo") e espaços duplos
-            norm_reply = re.sub(r"^(?:jarvis|jarves|jarvir|jarviz|ok|okay|certo|ta|tá)\s+", "", norm_reply).strip()
+            norm_reply = re.sub(r"^(?:jarvis|jarves|jarvir|jarviz|jarvix|ok|okay|certo|ta|tá)\s+", "", norm_reply).strip()
             norm_reply = " ".join(norm_reply.split())
             approve_phrases = {
                 "pode autorizar", "autorizar", "autorizo", "eu autorizo", "sim eu autorizo",
@@ -269,15 +269,24 @@ class JarvisBrain:
                 "confirmar", "confirmado", "sim autoriza", "sim pode fazer", "pode fazer",
                 "pode mandar", "pode enviar", "manda", "envia", "enviar", "manda sim",
                 "pode mandar sim", "pode enviar sim", "sim pode mandar", "sim pode enviar",
-                "pode ir", "manda bala", "sim", "claro", "positivo", "afirmativo",
+                "pode ir", "manda bala", "sim", "claro", "positivo", "afirmativo", "aceito",
             }
             deny_phrases = {
                 "cancela", "cancelar", "pode cancelar", "nega", "negar", "nao autorizo",
                 "não autorizo", "eu nao autorizo", "eu não autorizo", "recusar", "aborta",
                 "abortar", "nao", "não", "nao manda", "não manda", "nao envia", "não envia",
-                "deixa quieto", "esquece", "negativo",
+                "deixa quieto", "esquece", "negativo", "nao aceito", "não aceito",
             }
-            if norm_reply in approve_phrases:
+            # Matching tolerante: negação tem prioridade por segurança (ex.: "não autorizo" nunca aprova!)
+            is_denied = (
+                norm_reply in deny_phrases
+                or bool(re.search(r"\b(?:n[aã]o\s+(?:autorizo|manda|mande|envia|envie|pode|quero|faz|faça)|cancel[ae]|abort[ae]|recus[ae]|neg[ae]|deixa\s+quieto|esquece)\b", norm_reply))
+            )
+            is_approved = (not is_denied) and (
+                norm_reply in approve_phrases
+                or bool(re.search(r"\b(?:autorizo|autorizado|confirmo|confirmado|pode\s+(?:autorizar|mandar|enviar|fazer|ir)|sim\s+(?:pode|autorizo|confirmo|manda|envia)|manda\s+sim|envia\s+sim|aceito)\b", norm_reply))
+            )
+            if is_approved:
                 target_id = pending_list[0]["id"]
                 req = self.approvals.pop(target_id)
                 if req is not None:
@@ -299,7 +308,7 @@ class JarvisBrain:
                     self._remember("assistant", reply)
                     await self.state_hub.set_status(JarvisStatus.RESPONDING, activity=reply[:140], source=source, auto_idle_seconds=3.5)
                     return {"ok": True, "route": "voice_approval", "approved": True, "tool_result": res, "reply": reply}
-            if norm_reply in deny_phrases:
+            if is_denied:
                 target_id = pending_list[0]["id"]
                 req = self.approvals.pop(target_id)
                 if req is not None:
@@ -550,19 +559,25 @@ class JarvisBrain:
 
             tool_call = _extract_json_tool_call(raw_reply)
             if tool_call is None:
-                self._remember("assistant", raw_reply)
+                clean_reply = (raw_reply or "").strip()
+                if not clean_reply:
+                    clean_reply = (
+                        f"Não entendi bem \"{text[:60]}\", senhor. "
+                        "Pode reformular ou dizer 'pesquisa ...' para eu buscar na internet?"
+                    )
+                self._remember("assistant", clean_reply)
                 if self.memory is not None:
                     self.memory.log_history(
                         kind="llm_tool" if last_tool_name is not None else "chat",
                         source=source,
                         prompt=text,
-                        response=raw_reply,
+                        response=clean_reply,
                         tool=last_tool_name,
                         ok=True if last_tool_res is None else bool(last_tool_res.get("ok", True)),
                     )
                 await self.state_hub.set_status(
                     JarvisStatus.RESPONDING,
-                    activity=raw_reply[:140],
+                    activity=clean_reply[:140],
                     detail="Resposta gerada localmente",
                     source=source,
                     auto_idle_seconds=4.0,
@@ -573,9 +588,9 @@ class JarvisBrain:
                         "route": "llm_tool",
                         "tool": last_tool_name,
                         "tool_result": last_tool_res,
-                        "reply": raw_reply,
+                        "reply": clean_reply,
                     }
-                return {"ok": True, "route": "llm_chat", "reply": raw_reply}
+                return {"ok": True, "route": "llm_chat", "reply": clean_reply}
 
             tool_name = tool_call["tool"]
             params = tool_call["params"]

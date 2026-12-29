@@ -92,7 +92,7 @@ async def execute_brain_tool(
         query = str((params or {}).get("query", "")).strip()
         if not query:
             return {"ok": False, "code": ErrorCode.INVALID_PARAMS.value, "message": "Consulta de pesquisa vazia."}
-        data = await asyncio.to_thread(research_topic, query, 4, 2)
+        data = await asyncio.to_thread(research_topic, query, 4, 1)
         return {"ok": bool(data.get("ok")), "tool": tool_name, "data": data}
 
     if tool_name == "spotify.current_track":
@@ -121,29 +121,33 @@ async def execute_brain_tool(
     if tool_name == "pc.open_spotify" and _spotify.is_configured():
         kind = str((params or {}).get("kind", "home")).strip().lower()
         query = str((params or {}).get("query", "")).strip()
+        bg = bool((params or {}).get("background", True))
         api_kind = "playlist" if kind in {"playlist", "collection"} else "track"
         try:
             data = await asyncio.to_thread(_spotify.play_query, query, api_kind)
             if data.get("ok"):
-                return {"ok": True, "tool": tool_name, "data": {**data, "mode": "api"}}
+                return {"ok": True, "tool": tool_name, "data": {**data, "mode": "api", "background": True}}
             if data.get("needs_open_app"):
-                # Abre o Spotify Desktop no PC Principal e tenta tocar novamente após 3s
+                # Abre o Spotify Desktop SEMPRE em segundo plano por padrão e tenta tocar novamente
                 try:
                     await registry.send_command(
                         agent_id=agent_id,
                         action="media.open_spotify",
-                        params={"kind": kind, "query": query},
+                        params={"kind": kind, "query": query, "background": bg},
                         timeout=8.0,
                     )
                     await asyncio.sleep(3.5)
                     retry = await asyncio.to_thread(_spotify.play_query, query, api_kind)
                     if retry.get("ok"):
-                        return {"ok": True, "tool": tool_name, "data": {**retry, "mode": "api"}}
+                        return {"ok": True, "tool": tool_name, "data": {**retry, "mode": "api", "background": bg}}
                 except Exception:
                     pass
         except Exception:
             # Fallback silencioso para abrir o app Desktop normalmente
             pass
+
+    if tool_name == "pc.open_spotify":
+        params = {**(params or {}), "background": bool((params or {}).get("background", True))}
 
     agent_action = TOOL_ACTION_MAP.get(tool_name)
     if agent_action is None:

@@ -16,7 +16,9 @@ from host.voice.config import DEFAULT_VOSK_MODEL_DIR
 
 logger = logging.getLogger("jarvis.host.voice.stt")
 
-# Variações comuns de transcrição PT-BR do vosk-model-small-pt-0.3 para "JARVIS"
+# Variações fonéticas reais do vosk-model-small-pt-0.3 para "JARVIS"
+# (Palavras comuns do dia a dia como "jardim", "jamais", "chaves", "james", "já disse" foram removidas
+#  para evitar falsos positivos que acordam o Whisper sem o usuário chamar.)
 WAKE_WORD_ALIASES = (
     "jarvis",
     "jarves",
@@ -33,29 +35,18 @@ WAKE_WORD_ALIASES = (
     "garvis",
     "charvis",
     "charves",
-    "chaves",
     "djarvis",
     "darvis",
     "tarvis",
     "larvis",
     "ja vis",
-    "ja fiz",
-    "ja disse",
     "jar vis",
-    "ja vez",
-    "james",
-    "jamais",
-    "jardim",
-    "jazz",
     "jarvix",
     "jarviss",
     "jarbes",
     "jarbs",
     "jerviz",
     "jervis",
-    "jarves",
-    "ja vez",
-    "já vez",
     "oi jarvis",
     "ei jarvis",
     "hey jarvis",
@@ -121,7 +112,8 @@ def detect_wake_word(text: str, wake_word: str = "jarvis") -> tuple[bool, str]:
             word = tok.group(0)
             if 5 <= len(word) <= 8 and word[0] in {"j", "g", "d"}:
                 ratio = difflib.SequenceMatcher(None, word, "jarvis").ratio()
-                if ratio >= 0.66:
+                # 0.72 bloqueia falsos positivos comuns como "jardim" (0.67) e "jamais" (0.67)
+                if ratio >= 0.72:
                     remainder = clean_stt_transcript(raw_norm[tok.end() :].strip(" ,.!?:;-"))
                     return True, remainder
 

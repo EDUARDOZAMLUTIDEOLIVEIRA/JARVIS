@@ -378,8 +378,94 @@ class AppController:
                 seen.add(key)
                 entries.append(game)
 
+        # Registro do Windows (Uninstall keys) — captura jogos/apps que não deixam atalho no Desktop
+        for app in cls._scan_registry_uninstall_apps():
+            key = app["name"].lower()
+            if key not in seen:
+                seen.add(key)
+                entries.append(app)
+
+        # Riot Games conhecidos (Valorant, League of Legends)
+        for game in cls._scan_riot_games():
+            key = game["name"].lower()
+            if key not in seen:
+                seen.add(key)
+                entries.append(game)
+
         entries.sort(key=lambda item: item["name"].lower())
         return entries, detected_launchers
+
+    @classmethod
+    def _scan_riot_games(cls) -> list[dict[str, str]]:
+        """Detecta Valorant / League of Legends via Riot Client (somente leitura)."""
+        games: list[dict[str, str]] = []
+        riot_exe = Path(r"C:\Riot Games\Riot Client\RiotClientServices.exe")
+        if not cls._safe_exists(riot_exe):
+            return games
+        known = (
+            ("Valorant", Path(r"C:\Riot Games\VALORANT\live\VALORANT.exe")),
+            ("League of Legends", Path(r"C:\Riot Games\League of Legends\LeagueClient.exe")),
+        )
+        for name, exe_path in known:
+            if cls._safe_exists(exe_path):
+                games.append({"name": name, "source": "riot", "path": str(exe_path), "uri": ""})
+        return games
+
+    @classmethod
+    def _scan_registry_uninstall_apps(cls) -> list[dict[str, str]]:
+        """Lê DisplayName + executável no registro de desinstalação do Windows (somente leitura)."""
+        if platform.system() != "Windows":
+            return []
+        import winreg
+
+        apps: list[dict[str, str]] = []
+        ignore_words = (
+            "redistributable", "visual c++", ".net ", "sdk", "driver", "update",
+            "uninstall", "desinstalar", "webview2", "runtime", "helper", "installer",
+        )
+        roots = (
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        )
+        for hive, subkey in roots:
+            try:
+                with winreg.OpenKey(hive, subkey) as root_key:
+                    count, _, _ = winreg.QueryInfoKey(root_key)
+                    for i in range(count):
+                        try:
+                            name = winreg.EnumKey(root_key, i)
+                            with winreg.OpenKey(root_key, name) as item_key:
+                                display = ""
+                                try:
+                                    display = cls._clean_display_name(str(winreg.QueryValueEx(item_key, "DisplayName")[0]))
+                                except OSError:
+                                    continue
+                                if not display or len(display) < 2:
+                                    continue
+                                disp_low = display.lower()
+                                if any(w in disp_low for w in ignore_words):
+                                    continue
+                                exe_candidate = ""
+                                try:
+                                    icon_raw = str(winreg.QueryValueEx(item_key, "DisplayIcon")[0]).strip()
+                                    # Remove índice de ícone (",0") e aspas
+                                    icon_path = icon_raw.split(",", 1)[0].strip().strip('"')
+                                    if icon_path.lower().endswith(".exe") and cls._safe_exists(Path(icon_path)):
+                                        exe_candidate = icon_path
+                                except OSError:
+                                    pass
+                                if not exe_candidate:
+                                    continue
+                                exe_name = Path(exe_candidate).name.lower()
+                                if exe_name in _BLOCKED_UNIVERSAL_NAMES or any(b in exe_name for b in ("unins", "setup", "install")):
+                                    continue
+                                apps.append({"name": display, "source": "registry", "path": exe_candidate, "uri": ""})
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        return apps
 
     @classmethod
     def discover_installed_apps(cls, query: str = "", limit: int = 100) -> dict[str, Any]:
@@ -390,7 +476,7 @@ class AppController:
 
         filtered = [e for e in entries if not safe_q or safe_q in e["name"].lower()]
         public_apps = [{"name": e["name"], "source": e["source"]} for e in filtered[:safe_limit]]
-        detected_games = [e["name"] for e in entries if e["source"] in {"steam", "epic", "shortcut_url"}]
+        detected_games = [e["name"] for e in entries if e["source"] in {"steam", "epic", "riot", "shortcut_url"}]
         return {
             "ok": True,
             "count": len(filtered),
@@ -456,10 +542,27 @@ class AppController:
                 if search_q in e["name"].lower():
                     chosen = e
                     break
-        # Fuzzy match
+        # Fuzzy match (tolerante a sotaque/erros de STT em nomes em inglês, ex: "roquet lig" -> "Rocket League")
+        if chosen is None and entries:
+            q_tokens = set(re.findall(r"[a-z0-9]+", search_q))
+            if q_tokens:
+                best_score = 0.0
+                best_entry: dict[str, str] | None = None
+                for e in entries:
+                    e_low = e["name"].lower()
+                    e_tokens = set(re.findall(r"[a-z0-9]+", e_low))
+                    if not e_tokens:
+                        continue
+                    overlap = len(q_tokens & e_tokens) / max(len(q_tokens), 1)
+                    if overlap >= 0.75 and overlap > best_score:
+                        best_score = overlap
+                        best_entry = e
+                if best_entry is not None:
+                    chosen = best_entry
+
         if chosen is None and entries:
             names_low = [e["name"].lower() for e in entries]
-            matches = difflib.get_close_matches(search_q, names_low, n=1, cutoff=0.68)
+            matches = difflib.get_close_matches(search_q, names_low, n=1, cutoff=0.58)
             if matches:
                 idx = names_low.index(matches[0])
                 chosen = entries[idx]

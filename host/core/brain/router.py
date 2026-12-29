@@ -6,8 +6,11 @@ Tudo que for ambíguo, complexo ou conversacional segue para o modelo local (Qwe
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
+
+DEFAULT_SPOTIFY_PLAYLIST = os.getenv("SPOTIFY_DEFAULT_PLAYLIST", "11.05").strip() or "11.05"
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -379,7 +382,8 @@ def match_fast_intent(raw_text: str) -> ToolIntent | None:
         re.search(
             r"\b(?:toca|toc[ae]|tocar|bota|botar|poe|por|coloca|colocar|quero ouvir|solta)\s+(?:a\s+|uma\s+|alguma\s+|o\s+)?(?:musica|musiquinha|som|playlist|faixa)\b"
             r"|\b(?:abre|abra|abrir|toca|tocar|bota|coloca|poe)\s+(?:a\s+|minha\s+)?playlist\b"
-            r"|\b(?:solta o som|da play na musica|toca\s+.+\s+no\s+spotify)\b",
+            r"|\b(?:solta o som|da play na musica|toca\s+.+\s+no\s+spotify)\b"
+            r"|\b(?:toca|tocar|quero ouvir)\s+(?!video\b|videos\b|gameplay\b)[a-z0-9]",
             norm,
         )
     )
@@ -389,19 +393,30 @@ def match_fast_intent(raw_text: str) -> ToolIntent | None:
             pl_query = re.sub(r".*\bplaylist\b", "", norm).strip()
             pl_query = re.sub(r"\b(no|na|do|da|de|spotify|por favor|ai|minha)\b", "", pl_query).strip()
             pl_query = " ".join(pl_query.split())
+            if not pl_query:
+                pl_query = DEFAULT_SPOTIFY_PLAYLIST
             return ToolIntent(
                 "pc.open_spotify",
                 {"kind": "playlist", "query": pl_query},
-                f"Tocar playlist {pl_query or 'no Spotify'}",
-                f"Ok, abrindo sua playlist {pl_query} no Spotify.".replace("  ", " "),
+                f"Tocar playlist {pl_query} no Spotify",
+                f"Ok, tocando sua playlist {pl_query} no Spotify.",
             )
         # Só usa tecla Play/Pause se o usuário pediu especificamente para retomar/dar play
         if _explicit_play_cmd:
             return ToolIntent("pc.media", {"action": "play_pause"}, "Iniciar/retomar música no Spotify", "Ok, dando play na sua música.")
 
-        query = re.sub(r".*\b(toca|tocar|bota|poe|coloca|colocar|quero ouvir)\b", "", norm).strip()
-        query = re.sub(r"\b(uma|um|o|a|no|na|de|do|da|spotify|musica|musiquinha|por favor|ai|som|faixa)\b", "", query).strip()
+        query = re.sub(r"^.*?\b(?:toca|toc[ae]|tocar|bota|botar|poe|por|coloca|colocar|quero ouvir|solta)\b", "", norm).strip()
+        # Remove SOMENTE prefixos/sufixos genéricos (preserva palavras dentro do nome da música!)
+        query = re.sub(
+            r"^(?:a|uma|alguma|o|um)?\s*(?:musica|musiquinha|som|faixa)\s*(?:chamada|do artista|da artista)?\s*",
+            "",
+            query,
+        ).strip()
+        query = re.sub(r"\s+(?:no|na|pelo|via)\s+spotify\b.*$", "", query).strip()
+        query = re.sub(r"\s+(?:por favor|ai|pra mim|para mim)\s*$", "", query).strip()
         query = " ".join(query.split())
+        if query in {"", "musica", "musiquinha", "som", "faixa", "uma", "um", "a", "o", "no spotify", "spotify"}:
+            query = ""
         if query:
             return ToolIntent(
                 "pc.open_spotify",
@@ -411,9 +426,9 @@ def match_fast_intent(raw_text: str) -> ToolIntent | None:
             )
         return ToolIntent(
             "pc.open_spotify",
-            {"kind": "home"},
-            "Abrir Spotify no PC Principal",
-            "Ok, abrindo o Spotify para você.",
+            {"kind": "playlist", "query": DEFAULT_SPOTIFY_PLAYLIST},
+            f"Tocar playlist {DEFAULT_SPOTIFY_PLAYLIST} no Spotify",
+            f"Ok, tocando sua playlist {DEFAULT_SPOTIFY_PLAYLIST} no Spotify.",
         )
 
     # Atalho direto para Spotify (somente com verbo explícito de abertura ou erro de corte exato "para o spotify"!)
@@ -549,7 +564,10 @@ def match_fast_intent(raw_text: str) -> ToolIntent | None:
             f"Ok, abrindo a pesquisa sobre {topic} no Google.",
         )
 
-    search_match = re.match(r"^(?:pesquisa|pesquisar|procura|procurar|busca|buscar|investiga|me\s+diz\s+sobre)\s+(?:sobre\s+)?(.+)$", norm)
+    search_match = re.match(
+        r"^(?:pesquisa|pesquisar|procura|procurar|busca|buscar|investiga|me\s+diz\s+sobre|me\s+fala\s+sobre|fala\s+sobre|explica|explicar)\s+(?:sobre\s+|o\s+que\s+[eé]\s+)?(.+)$",
+        norm,
+    )
     if search_match and len(search_match.group(1).strip()) >= 2:
         topic = search_match.group(1).strip()
         return ToolIntent(
@@ -559,8 +577,19 @@ def match_fast_intent(raw_text: str) -> ToolIntent | None:
             f"Ok, pesquisando sobre {topic}.",
         )
 
-    # Perguntas factuais explícitas (ex.: "pinguim tem joelho?")
-    if raw_text.strip().endswith("?") and len(norm.split()) >= 3 and "pc" not in norm:
+    # Perguntas factuais por voz (MESMO SEM '?' no final, pois Whisper/Vosk raramente colocam pontuação!)
+    _question_prefix = re.match(
+        r"^(?:quem\s+(?:e|foi|sao|foram)|o\s+que\s+(?:e|sao|significa|aconteceu)|qual\s+(?:e|o|a|os|as|foi)|quais\s+sao|quando\s+(?:e|foi|aconteceu|nasceu|lancou|saiu)|onde\s+(?:fica|e|esta|foi|nasceu)|por\s*que\s+|como\s+funciona|quanto\s+custa|quantos?\s+)",
+        norm,
+    )
+    _is_local_question = any(
+        k in norm for k in ("pc", "computador", "notebook", "host", "lembrete", "horas", "dia e hoje", "janela", "monitor", "musica ta tocando", "musica esta tocando")
+    )
+    if (
+        (_question_prefix is not None or raw_text.strip().endswith("?"))
+        and len(norm.split()) >= 3
+        and not _is_local_question
+    ):
         return ToolIntent(
             "web.search",
             {"query": raw_text.strip()},

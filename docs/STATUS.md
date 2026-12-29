@@ -1,6 +1,21 @@
 # Status do Desenvolvimento — Projeto JARVIS
 
-Última atualização: **v0.7.2 + Upgrade Geral (Banco, Vosk, Cérebro e HUD) — 47/47 testes**
+Última atualização: **v0.7.5 CONCLUÍDA — Wake word limpa, LLM otimizado p/ 8 GB RAM, WhatsApp com foco real, Agendador Windows**
+
+## Melhorias Aplicadas (v0.7.5)
+- [x] **Wake word sem falsos positivos ([stt.py](file:///c:/JARVIS/host/voice/stt.py)):** removidos `jardim`, `jamais`, `chaves`, `james`, `jazz`, `ja disse`, `ja fiz`, `ja vez` e ajustado fuzzy threshold (`0.66` → `0.72`).
+- [x] **LLM local otimizado para 8 GB RAM ([config.py](file:///c:/JARVIS/host/core/brain/config.py), [llm.py](file:///c:/JARVIS/host/core/brain/llm.py)):** `n_ctx=1536`, `n_batch=256`, `n_ubatch=128`, **`-np 1`** (slot único), **`-ctk q8_0 -ctv q8_0`** (KV cache quantizado em Q8), **`-fa on`** (Flash Attention), `--no-warmup`, `max_tokens=140`, `idle_unload_seconds=180` — smoke test real: cold start + resposta em **`3.33s`**, unload libera **100% da RAM**.
+- [x] **Spotify sempre em segundo plano ([tools.py](file:///c:/JARVIS/host/core/brain/tools.py), [media_and_web.py](file:///c:/JARVIS/pc_agent/actions/media_and_web.py)):** `background=True` garantido + `--minimized` + minimização automática e restauração de foco se o app roubar a janela.
+- [x] **Playlist padrão `"11.05"` ([router.py](file:///c:/JARVIS/host/core/brain/router.py)):** pedir `"ouvir música"` ou `"minha playlist"` toca **`11.05`** por padrão (`SPOTIFY_DEFAULT_PLAYLIST`).
+- [x] **WhatsApp com verificação real de foco ([whatsapp.py](file:///c:/JARVIS/pc_agent/actions/whatsapp.py)):** aguarda a janela do WhatsApp estar em primeiro plano (`_wait_for_whatsapp_focus`) antes de enviar `Enter`.
+- [x] **Início automático confiável no Windows 11:** tarefa **`JARVIS-Host`** registrada no Agendador de Tarefas (trigger `AtLogOn`, funciona na bateria, auto-restart até 3×).
+
+## Melhorias Aplicadas (v0.7.3)
+- [x] **Confirmação por voz tolerante ([engine.py](file:///c:/JARVIS/host/core/brain/engine.py), [manager.py](file:///c:/JARVIS/host/voice/manager.py)):** captura direta por RMS quando há autorização pendente (mesmo antes do Vosk emitir texto parcial) e matching por regex natural (`"sim, eu autorizo, pode mandar!"`) com prioridade de segurança para negação (`"não autorizo"`).
+- [x] **Pesquisa web real e muito mais rápida ([web_search.py](file:///c:/JARVIS/host/tools/web_search.py), [router.py](file:///c:/JARVIS/host/core/brain/router.py), [tools.py](file:///c:/JARVIS/host/core/brain/tools.py)):** `ddgs` com `region="pt-br"` + fallback `wt-wt`, `max_pages=1` com timeout `3.5s`, e detecção automática de perguntas faladas **sem `?`** (`quem é`, `o que é`, `onde fica`, `quanto custa`, `por que`, `me fala sobre`).
+- [x] **Música exata no Spotify ([router.py](file:///c:/JARVIS/host/core/brain/router.py), [spotify_client.py](file:///c:/JARVIS/host/tools/spotify_client.py)):** preserva palavras internas do título (`de`, `do`, `da`, `a`, `o`), captura frases sem a palavra `"música"` (`"toca evidências do..."`) e ranqueia até 5 resultados no mercado `BR`.
+- [x] **Latência e fallback ([config.py](file:///c:/JARVIS/host/core/brain/config.py), [prompts.py](file:///c:/JARVIS/host/core/brain/prompts.py), [engine.py](file:///c:/JARVIS/host/core/brain/engine.py)):** `max_tokens=180` para respostas mais rápidas em CPU e fallback claro quando não entende ou o LLM retorna vazio.
+- [x] **Descoberta de jogos e programas ampliada ([apps.py](file:///c:/JARVIS/pc_agent/actions/apps.py), `v0.7.3`):** lê registro de desinstalação do Windows (`HKLM`/`WOW6432Node`/`HKCU`), jogos da **Riot Games** (`Valorant`, `League of Legends`), além de Steam/Epic/Menu Iniciar/Desktop/OneDrive, com matching por sobreposição de palavras e fuzzy (`0.58`).
 
 ## Melhorias Aplicadas (Upgrade Geral — Banco, Voz, Cérebro e HUD)
 - [x] **Banco SQLite otimizado ([store.py](file:///c:/JARVIS/host/memory/store.py)):** modo `WAL`, `PRAGMA synchronous=NORMAL`, `busy_timeout=5000`, índices em `history`/`memories`/`reminders`, `search_history(query)` e `reminders_pending` em `stats()`.

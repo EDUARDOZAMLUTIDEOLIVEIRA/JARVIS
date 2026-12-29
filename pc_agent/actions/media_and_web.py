@@ -142,10 +142,51 @@ def open_web_url(raw_url: str, background: bool = False) -> dict[str, Any]:
     }
 
 
+def _keep_spotify_in_background(prev_hwnd: int | None, wait_seconds: float = 2.0) -> None:
+    """Se o Spotify roubar o foco ao abrir/executar URI, minimiza e devolve o foco ao usuário."""
+    if platform.system() != "Windows":
+        return
+    try:
+        import psutil
+        import win32con
+        import win32gui
+        import win32process
+    except ImportError:
+        return
+
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        def _hide_cb(hwnd: int, _extra: Any) -> bool:
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return True
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if psutil.Process(pid).name().lower() == "spotify.exe":
+                    win32gui.ShowWindow(hwnd, win32con.SW_SHOWMINNOACTIVE)
+            except Exception:
+                pass
+            return True
+
+        try:
+            win32gui.EnumWindows(_hide_cb, None)
+            if prev_hwnd and win32gui.IsWindow(prev_hwnd):
+                fg = win32gui.GetForegroundWindow()
+                if fg != prev_hwnd:
+                    try:
+                        _, fg_pid = win32process.GetWindowThreadProcessId(fg)
+                        if psutil.Process(fg_pid).name().lower() == "spotify.exe":
+                            win32gui.SetForegroundWindow(prev_hwnd)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        time.sleep(0.25)
+
+
 def open_spotify(kind: str = "home", query: str = "", background: bool = True) -> dict[str, Any]:
     """Abre o Spotify Desktop via URI oficial `spotify:` (fallback seguro para Spotify Web).
 
-    Por padrão (`background=True`), tenta iniciar minimizado sem roubar foco.
+    Por padrão (`background=True`), abre minimizado e garante que não roube o foco da tela/jogo.
     """
     from urllib.parse import quote
 
@@ -165,12 +206,20 @@ def open_spotify(kind: str = "home", query: str = "", background: bool = True) -
         fallback_url = "https://open.spotify.com"
 
     if platform.system() == "Windows":
-        # Se background=True e Spotify.exe existir, abre minimizado sem roubar foco
+        prev_hwnd = None
+        if background:
+            try:
+                import win32gui
+
+                prev_hwnd = win32gui.GetForegroundWindow()
+            except Exception:
+                prev_hwnd = None
+
         spotify_exe = Path(os.environ.get("APPDATA", "")) / r"Spotify\Spotify.exe"
         if background and spotify_exe.exists():
             try:
                 subprocess.Popen(
-                    [str(spotify_exe), f"--uri={uri}"],
+                    [str(spotify_exe), "--minimized", f"--uri={uri}"],
                     shell=False,
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
@@ -178,12 +227,15 @@ def open_spotify(kind: str = "home", query: str = "", background: bool = True) -
                     close_fds=True,
                     startupinfo=make_background_startupinfo(background=True),
                 )
+                _keep_spotify_in_background(prev_hwnd, wait_seconds=1.5)
                 return {"ok": True, "mode": "desktop", "uri": uri, "background": True, "fallback_url": fallback_url}
             except OSError:
                 pass
         try:
             os.startfile(uri)  # noqa: S606 - URI fixa e validada (spotify:)
-            return {"ok": True, "mode": "desktop", "uri": uri, "background": False, "fallback_url": fallback_url}
+            if background:
+                _keep_spotify_in_background(prev_hwnd, wait_seconds=2.0)
+            return {"ok": True, "mode": "desktop", "uri": uri, "background": bool(background), "fallback_url": fallback_url}
         except OSError:
             pass
 

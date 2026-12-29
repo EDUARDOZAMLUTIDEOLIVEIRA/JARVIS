@@ -73,14 +73,24 @@ def search_web(query: str, max_results: int = 5) -> list[dict[str, str]]:
     from ddgs import DDGS
 
     results: list[dict[str, str]] = []
-    with DDGS() as ddgs:
-        for item in ddgs.text(clean_query, region="br-pt", max_results=safe_limit):
-            url = str(item.get("href") or item.get("url") or "").strip()
-            if not is_safe_http_url(url):
-                continue
-            title = str(item.get("title") or "").strip()
-            snippet, _ = sanitize_external_text(str(item.get("body") or item.get("snippet") or ""), max_chars=450)
-            results.append({"title": title, "url": url, "snippet": snippet})
+    last_exc: Exception | None = None
+    for region in ("pt-br", "wt-wt"):
+        try:
+            with DDGS() as ddgs:
+                for item in ddgs.text(clean_query, region=region, max_results=safe_limit):
+                    url = str(item.get("href") or item.get("url") or "").strip()
+                    if not is_safe_http_url(url):
+                        continue
+                    title = str(item.get("title") or "").strip()
+                    snippet, _ = sanitize_external_text(str(item.get("body") or item.get("snippet") or ""), max_chars=450)
+                    results.append({"title": title, "url": url, "snippet": snippet})
+            if results:
+                break
+        except Exception as exc:
+            last_exc = exc
+            continue
+    if not results and last_exc is not None:
+        raise last_exc
     return results
 
 
@@ -144,8 +154,8 @@ def fetch_with_playwright_lazy(url: str, timeout_ms: int = 12000, max_chars: int
         return {"ok": False, "url": url, "error": str(exc), "via": "playwright"}
 
 
-def research_topic(query: str, max_results: int = 4, max_pages: int = 2) -> dict[str, Any]:
-    """Executa busca + leitura das melhores fontes e retorna evidências + URLs."""
+def research_topic(query: str, max_results: int = 4, max_pages: int = 1) -> dict[str, Any]:
+    """Executa busca + leitura rápida das melhores fontes e retorna evidências + URLs."""
     try:
         hits = search_web(query, max_results=max_results)
     except Exception as exc:
@@ -170,7 +180,7 @@ def research_topic(query: str, max_results: int = 4, max_pages: int = 2) -> dict
 
     excerpts: list[dict[str, Any]] = []
     for hit in hits[: max(0, max_pages)]:
-        page = fetch_page_text(hit["url"], timeout=7.0, max_chars=1800)
+        page = fetch_page_text(hit["url"], timeout=3.5, max_chars=1200)
         if page.get("ok") and page.get("text"):
             excerpts.append(
                 {

@@ -19,14 +19,17 @@ def test_fast_router_handles_informal_pt_and_voice_typos():
     # Música / playlist / variações informais (SEMPRE Spotify, nunca YouTube!)
     i1 = match_fast_intent("toca uma musiquinha da minha playlist")
     assert i1 is not None and i1.tool == "pc.open_spotify" and i1.params["kind"] == "playlist"
+    assert i1.params["query"] == "11.05"
     assert "spotify" in i1.ack_text.lower()
 
     i2 = match_fast_intent("quero ouvir uma musica")
-    assert i2 is not None and i2.tool == "pc.open_spotify" and i2.params["kind"] == "home"
+    assert i2 is not None and i2.tool == "pc.open_spotify" and i2.params["kind"] == "playlist"
+    assert i2.params["query"] == "11.05"
     assert i2.ack_text.startswith("Ok,")
 
     i2b = match_fast_intent("toca a musica")
-    assert i2b is not None and i2b.tool == "pc.open_spotify" and i2b.params["kind"] == "home"
+    assert i2b is not None and i2b.tool == "pc.open_spotify" and i2b.params["kind"] == "playlist"
+    assert i2b.params["query"] == "11.05"
 
     i2c = match_fast_intent("para o spotify")
     assert i2c is not None and i2c.tool == "pc.open_spotify" and i2c.params["kind"] == "home"

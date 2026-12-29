@@ -27,24 +27,32 @@ RECOMMENDED_MODELS: dict[str, dict[str, str]] = {
 
 @dataclass
 class BrainConfig:
-    """Parâmetros de inferência otimizados para Intel i5 10ª gen + 8 GB RAM."""
+    """Parâmetros de inferência otimizados para Intel i5-10210U + 8 GB RAM."""
 
     model_filename: str = RECOMMENDED_MODELS["1.5b"]["filename"]
-    n_ctx: int = 2048
+    n_ctx: int = 1536
     n_threads: int = 4
     n_batch: int = 256
-    temperature: float = 0.35
-    max_tokens: int = 320
-    idle_unload_seconds: int = 300
+    n_ubatch: int = 128
+    kv_cache_type: str = "q8_0"
+    flash_attn: bool = True
+    temperature: float = 0.3
+    max_tokens: int = 140
+    idle_unload_seconds: int = 180
     use_fast_router: bool = True
     default_agent_id: str = "pc-principal"
 
     def normalized(self) -> "BrainConfig":
+        allowed_kv = {"f16", "q8_0", "q4_0"}
+        kv = (self.kv_cache_type or "q8_0").strip().lower()
         return BrainConfig(
             model_filename=(self.model_filename or RECOMMENDED_MODELS["1.5b"]["filename"]).strip(),
             n_ctx=max(512, min(4096, int(self.n_ctx))),
             n_threads=max(1, min(8, int(self.n_threads))),
             n_batch=max(64, min(512, int(self.n_batch))),
+            n_ubatch=max(64, min(512, int(self.n_ubatch))),
+            kv_cache_type=kv if kv in allowed_kv else "q8_0",
+            flash_attn=bool(self.flash_attn),
             temperature=round(max(0.0, min(1.2, float(self.temperature))), 2),
             max_tokens=max(64, min(1024, int(self.max_tokens))),
             idle_unload_seconds=max(0, min(3600, int(self.idle_unload_seconds))),

@@ -73,6 +73,34 @@ def _mask_phone(digits: str) -> str:
     return f"***{digits[-4:]}" if len(digits) >= 4 else "****"
 
 
+def _wait_for_whatsapp_focus(timeout: float = 5.0) -> bool:
+    """Aguarda a janela do WhatsApp estar realmente em primeiro plano antes de enviar Enter."""
+    try:
+        import psutil
+        import win32gui
+        import win32process
+    except ImportError:
+        time.sleep(1.5)
+        return True
+
+    deadline = time.monotonic() + max(1.0, timeout)
+    while time.monotonic() < deadline:
+        try:
+            fg = win32gui.GetForegroundWindow()
+            if fg:
+                title = (win32gui.GetWindowText(fg) or "").lower()
+                _, pid = win32process.GetWindowThreadProcessId(fg)
+                proc = psutil.Process(pid).name().lower()
+                if "whatsapp" in proc or "whatsapp" in title:
+                    # Pequena folga para o campo de texto terminar de receber o texto da URI
+                    time.sleep(0.55)
+                    return True
+        except Exception:
+            pass
+        time.sleep(0.2)
+    return False
+
+
 def send_whatsapp_message(
     contact: str,
     text: str,
@@ -111,8 +139,17 @@ def send_whatsapp_message(
     except OSError as exc:
         raise AppControlError(ErrorCode.EXECUTION_ERROR, f"Falha ao abrir WhatsApp Desktop: {exc}") from exc
 
-    # Aguarda o WhatsApp carregar a conversa com o texto preenchido e pressiona Enter para enviar
-    time.sleep(1.5)
+    focused = _wait_for_whatsapp_focus(timeout=5.0)
+    if not focused:
+        return {
+            "ok": True,
+            "sent": False,
+            "needs_manual_enter": True,
+            "contact": display_name,
+            "phone_masked": masked,
+            "message": "Abri a conversa no WhatsApp com o texto preenchido, mas a janela não focou a tempo. Aperte Enter para enviar.",
+        }
+
     user32 = ctypes.windll.user32
     user32.keybd_event(VK_RETURN, 0, 0, 0)
     time.sleep(0.03)

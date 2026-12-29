@@ -137,12 +137,24 @@ class SpotifyService:
             sp.start_playback(device_id=device_id)
             return {"ok": True, "playing": "reprodução atual", "kind": "resume"}
 
-        results = sp.search(q=clean_q, type="track", limit=1) or {}
+        results = sp.search(q=clean_q, type="track", limit=5, market="BR") or {}
         tracks = (results.get("tracks") or {}).get("items") or []
         if not tracks:
             return {"ok": False, "message": f"Não encontrei a música '{clean_q}' no Spotify."}
 
-        track = tracks[0]
+        q_low = clean_q.lower()
+        q_tokens = set(q_low.split())
+
+        def _score_track(t: dict[str, Any]) -> tuple[int, int, int]:
+            title = str(t.get("name", "")).lower()
+            artist_str = " ".join(str(a.get("name", "")).lower() for a in (t.get("artists") or []))
+            full = f"{title} {artist_str}"
+            exact = 2 if title == q_low else (1 if q_low in title or q_low in full else 0)
+            overlap = sum(1 for tok in q_tokens if tok in full)
+            popularity = int(t.get("popularity") or 0)
+            return (exact, overlap, popularity)
+
+        track = max(tracks, key=_score_track)
         artists = ", ".join(a.get("name", "") for a in (track.get("artists") or []))
         label = f"{track.get('name', clean_q)} — {artists}" if artists else str(track.get("name", clean_q))
         sp.start_playback(device_id=device_id, uris=[track["uri"]])

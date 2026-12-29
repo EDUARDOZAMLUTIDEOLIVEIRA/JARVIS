@@ -140,10 +140,28 @@ class LlamaCppProvider:
             str(config.n_threads),
             "-b",
             str(config.n_batch),
+            "-ub",
+            str(config.n_ubatch),
+            "-np",
+            "1",
+            "-ctk",
+            config.kv_cache_type,
+            "-ctv",
+            config.kv_cache_type,
+            "-fa",
+            "on" if config.flash_attn else "off",
+            "--no-warmup",
             "-ngl",
             "0",
         ]
-        logger.info("Iniciando llama-server.exe (CPU): %s na porta %d...", model_path.name, port)
+        logger.info(
+            "Iniciando llama-server.exe otimizado (CPU, ctx=%d, kv=%s, ub=%d, np=1): %s na porta %d...",
+            config.n_ctx,
+            config.kv_cache_type,
+            config.n_ubatch,
+            model_path.name,
+            port,
+        )
         self._proc = subprocess.Popen(
             cmd,
             stdout=subprocess.DEVNULL,

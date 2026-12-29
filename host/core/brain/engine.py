@@ -119,6 +119,11 @@ def _summarize_tool_result_fast(tool_name: str, result: dict[str, Any]) -> str:
         }
         return labels.get(d_act, "Comando do Discord executado.")
     if tool_name == "pc.whatsapp_send":
+        if data.get("needs_manual_enter") or data.get("sent") is False:
+            return str(
+                data.get("message")
+                or f"Abri a conversa com {data.get('contact', 'o contato')} no WhatsApp com o texto preenchido. Aperte Enter para enviar."
+            )
         return f"Mensagem enviada no WhatsApp para {data.get('contact', 'o contato')}."
     if tool_name == "pc.clipboard_get":
         if not data.get("has_text"):
@@ -304,8 +309,21 @@ class JarvisBrain:
                         description=req.description,
                         memory=self.memory,
                     )
-                    reply = f"Autorização confirmada, senhor. {_summarize_tool_result_fast(next((k for k, v in TOOL_ACTION_MAP.items() if v == req.action), req.action), res)}"
+                    approved_tool = next((k for k, v in TOOL_ACTION_MAP.items() if v == req.action), req.action)
+                    reply = f"Autorização confirmada, senhor. {_summarize_tool_result_fast(approved_tool, res)}"
                     self._remember("assistant", reply)
+                    if self.memory is not None:
+                        res_data = res.get("data") or {}
+                        effective_ok = bool(res.get("ok")) and res_data.get("sent", True) is not False
+                        self.memory.log_history(
+                            kind="approval",
+                            source=source,
+                            prompt=text,
+                            response=reply,
+                            tool=approved_tool,
+                            ok=effective_ok,
+                            error=None if effective_ok else str(res_data.get("message") or res.get("message", "")),
+                        )
                     await self.state_hub.set_status(JarvisStatus.RESPONDING, activity=reply[:140], source=source, auto_idle_seconds=3.5)
                     return {"ok": True, "route": "voice_approval", "approved": True, "tool_result": res, "reply": reply}
             if is_denied:
@@ -316,6 +334,16 @@ class JarvisBrain:
                     await self.state_hub.broadcast({"type": "approvals", "approvals": self.approvals.list_pending()})
                     reply = f"Certo, senhor. Ação '{req.action}' cancelada."
                     self._remember("assistant", reply)
+                    if self.memory is not None:
+                        self.memory.log_history(
+                            kind="approval",
+                            source=source,
+                            prompt=text,
+                            response=reply,
+                            tool=req.action,
+                            ok=False,
+                            error="Cancelado pelo usuário",
+                        )
                     await self.state_hub.set_status(JarvisStatus.RESPONDING, activity=reply, source=source, auto_idle_seconds=3.0)
                     return {"ok": True, "route": "voice_approval", "approved": False, "reply": reply}
 

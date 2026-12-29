@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from typing import Any
 
 import numpy as np
@@ -18,10 +19,12 @@ import numpy as np
 logger = logging.getLogger("jarvis.host.voice.whisper")
 
 DEFAULT_INITIAL_PROMPT = (
-    "JARVIS, abre o Spotify, toca uma música, coloca minha playlist, aumenta o volume, "
+    "JARVIS, abre o Spotify, toca uma música, coloca minha playlist 11.05, aumenta o volume, "
     "abaixa o volume, pula a música, pausa, mudo, abre o YouTube, abre o Google, "
-    "abre o Discord, pesquisa na internet, como está a memória do PC, desliga o PC, "
-    "lembra que, pode autorizar, cancela."
+    "abre o Discord, me conecta na call Geral do Good Game, me muta, sai da call, "
+    "abre o WhatsApp, manda mensagem para mamãe, Rocket League, Steam, "
+    "pesquisa na internet, como está a memória do PC, desliga o PC, "
+    "lembra que, sim eu autorizo, pode mandar, cancela."
 )
 
 
@@ -43,6 +46,7 @@ class FasterWhisperTranscriber:
         self.cpu_threads = cpu_threads
         self._model: Any = None
         self._lock = threading.Lock()
+        self._last_used_monotonic: float = 0.0
 
     def is_loaded(self) -> bool:
         return self._model is not None
@@ -77,6 +81,13 @@ class FasterWhisperTranscriber:
                 logger.info("faster-whisper descarregado da memória RAM.")
             return was_loaded
 
+    def maybe_unload_if_idle(self, idle_seconds: int = 180) -> bool:
+        if idle_seconds <= 0 or self._model is None or self._last_used_monotonic <= 0:
+            return False
+        if (time.monotonic() - self._last_used_monotonic) >= idle_seconds:
+            return self.unload()
+        return False
+
     def transcribe_pcm16(self, pcm16_bytes: bytes, language: str = "pt") -> str:
         """Transcreve áudio PCM 16-bit mono 16kHz para texto PT-BR."""
         if not pcm16_bytes or len(pcm16_bytes) < 3200:  # < 0.1s
@@ -86,6 +97,7 @@ class FasterWhisperTranscriber:
         audio_f32 = np.frombuffer(pcm16_bytes, dtype=np.int16).astype(np.float32) / 32768.0
 
         with self._lock:
+            self._last_used_monotonic = time.monotonic()
             segments, _info = self._model.transcribe(
                 audio_f32,
                 language=language,
@@ -96,4 +108,5 @@ class FasterWhisperTranscriber:
                 condition_on_previous_text=False,
             )
             text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip())
+            self._last_used_monotonic = time.monotonic()
         return " ".join(text.split()).strip()

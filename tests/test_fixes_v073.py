@@ -72,3 +72,29 @@ def test_voice_approval_flexible_phrases():
         assert r2["approved"] is False
 
     asyncio.run(_run())
+
+
+def test_whatsapp_manual_enter_summary_and_whisper_idle_unload():
+    from host.core.brain.engine import _summarize_tool_result_fast
+    from host.voice.whisper_stt import FasterWhisperTranscriber
+
+    msg = _summarize_tool_result_fast(
+        "pc.whatsapp_send",
+        {
+            "ok": True,
+            "data": {
+                "sent": False,
+                "needs_manual_enter": True,
+                "contact": "mae",
+                "message": "Abri a conversa no WhatsApp com o texto preenchido, mas a janela não focou a tempo. Aperte Enter para enviar.",
+            },
+        },
+    )
+    assert "enviada" not in msg.lower()
+    assert "enter" in msg.lower()
+
+    w = FasterWhisperTranscriber()
+    w._model = object()
+    w._last_used_monotonic = 1.0
+    assert w.maybe_unload_if_idle(idle_seconds=10) is True
+    assert w.is_loaded() is False

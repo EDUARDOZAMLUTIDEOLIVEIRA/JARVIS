@@ -173,6 +173,8 @@ def create_app(config: HostConfig) -> FastAPI:
             try:
                 if brain.maybe_unload_if_idle():
                     registry.record_event("host.llm_auto_unloaded", None, {})
+                if voice_manager.maybe_unload_whisper_if_idle(180):
+                    registry.record_event("host.whisper_auto_unloaded", None, {})
                 due_reminders = memory.pop_due_reminders()
                 for rem in due_reminders:
                     msg = f"Lembrete: {rem['text']}"

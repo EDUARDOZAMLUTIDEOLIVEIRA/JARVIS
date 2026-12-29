@@ -64,6 +64,9 @@ class VoiceManager:
     def set_pending_approval_check(self, check: Callable[[], bool] | None) -> None:
         self._has_pending_approval = check
 
+    def maybe_unload_whisper_if_idle(self, idle_seconds: int = 180) -> bool:
+        return self.whisper.maybe_unload_if_idle(idle_seconds)
+
     def _is_approval_pending(self) -> bool:
         if self._has_pending_approval is None:
             return False
